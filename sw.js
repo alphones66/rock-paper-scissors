@@ -1,7 +1,9 @@
-const CACHE = 'rps-pages-v1';
+const CACHE = 'rps-pages-v2';
 const FILES = [
   './',
   'index.html',
+  'rps3d.js?v=1',
+  'three-0.160.module.min.js',
   'manifest.json',
   'music.js',
   'rps-icon-180.png',
@@ -24,6 +26,7 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  if (event.request.method === 'GET' && /\/three-[\w.]+\.module\.min\.js$/.test(new URL(event.request.url).pathname)) return event.respondWith(bigFile(event.request));
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
@@ -32,7 +35,7 @@ self.addEventListener('fetch', event => {
     fetch(event.request).then(response => {
       if (response.ok) {
         const copy = response.clone();
-        caches.open(CACHE).then(cache => cache.put(event.request, copy));
+        event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy)));
       }
       return response;
     }).catch(async () =>
@@ -42,3 +45,14 @@ self.addEventListener('fetch', event => {
     )
   );
 });
+
+// three.js: big and never changes. Use the saved copy first; read it whole before saving (streaming to page + cache at once could stall)
+async function bigFile(req) {
+  const hit = await caches.match(req, { ignoreSearch: true });
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (!res.ok) return res;
+  const body = await res.arrayBuffer(), init = { status: 200, headers: { 'Content-Type': 'text/javascript' } };
+  try { await (await caches.open(CACHE)).put(req, new Response(body, init)); } catch (_) {}
+  return new Response(body, init);
+}

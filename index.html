@@ -118,6 +118,17 @@
     .labels { display: flex; justify-content: space-between; width: min(700px, 94vw); font-size: clamp(18px, 2.6vw, 24px); color: #1d4f7a; font-weight: bold; }
     #stars { font-size: 34px; }
 
+    /* 3D 手：畫布蓋在卡片上，不擋手指；載好以後才把表情符號藏起來 */
+    .em { font-style: normal; }
+    .duel, .arena, .quiz-row { position: relative; }
+    #hand3 { position: absolute; left: -40px; top: -90px; width: calc(100% + 80px); height: calc(100% + 150px); pointer-events: none; z-index: 3; }
+    body.r3 .lhand .em, body.r3 .show .em { visibility: hidden; }
+    body.r3 .lhand.bump, body.r3 .shaking { animation: none; }
+    body.r3 .lhand.lose { opacity: .75; transform: none; } body.r3 .show.lose { opacity: .8; }
+    body.r3 .lhand.win::before { top: -46px; z-index: 4; }
+    .hi { width: 1.2em; height: 1.2em; display: block; margin: -.06em auto -.02em; pointer-events: none; } h1 .hi { display: inline-block; vertical-align: -.35em; margin: 0 -.12em; }
+    .ver { font-size: 14px; font-weight: 500; color: #1d4f7a; background: rgba(255,255,255,.75); border-radius: 9px; padding: 2px 8px; margin-left: 8px; vertical-align: middle; text-shadow: none; }
+
     #toast { position: fixed; left: 50%; top: 45%; transform: translate(-50%,-50%) scale(0); font-size: 120px; pointer-events: none; transition: transform .25s; z-index: 10; }
     #toast.show { transform: translate(-50%,-50%) scale(1); }
 
@@ -140,7 +151,7 @@
 <!-- ============ 選單 ============ -->
 <div class="screen active" id="menu">
   <a href="https://alphones66.github.io/clock-practice/" class="round-btn" aria-label="回時鐘練習">🏠</a>
-  <h1>✊✌️✋ 剪刀石頭布</h1>
+  <h1><span id="mHands">✊✌️✋</span> 剪刀石頭布<span class="ver" id="ver"></span></h1>
   <button class="big-btn" data-go="learn">學規則<small>誰會贏誰？</small></button>
   <button class="big-btn" data-go="play">猜拳對戰<small>跟電腦比一比</small></button>
   <button class="big-btn" data-go="quiz">誰贏了？<small>看圖判斷輸贏</small></button>
@@ -174,9 +185,9 @@
   </div>
   <div class="panel" id="playText">選一個手勢出拳！</div>
   <div class="hands" id="playHands">
-    <button class="hand" data-h="rock">✊<span>石頭</span></button>
-    <button class="hand" data-h="scissors">✌️<span>剪刀</span></button>
-    <button class="hand" data-h="paper">✋<span>布</span></button>
+    <button class="hand" data-h="rock"><i class="em">✊</i><span>石頭</span></button>
+    <button class="hand" data-h="scissors"><i class="em">✌️</i><span>剪刀</span></button>
+    <button class="hand" data-h="paper"><i class="em">✋</i><span>布</span></button>
   </div>
 </div>
 
@@ -207,6 +218,8 @@
 
 <script>
 const $ = id => document.getElementById(id);
+const APP_VER = 'v2026.12.25-1';   // 每次修改都要換版號，才看得出載入的是不是新版
+$('ver').textContent = APP_VER;
 
 // ---------- 規則 ----------
 const H = {
@@ -225,6 +238,8 @@ const loserOf = k => H[k].beats;
 const winnerOf = k => KEYS.find(x => H[x].beats === k);
 // 回傳 1 = a 贏、-1 = b 贏、0 = 平手
 const judge = (a, b) => a === b ? 0 : H[a].beats === b ? 1 : -1;
+// 卡片上放手勢：3D 看 data-h 畫手，沒有 3D 時顯示表情符號；k 是 null 就顯示「？」
+function face(el, k) { if (k) { el.dataset.h = k; el.innerHTML = `<i class="em">${H[k].emoji}</i>`; } else { delete el.dataset.h; el.textContent = '❔'; } }
 const rand = arr => arr[Math.floor(Math.random() * arr.length)];
 
 // ---------- 語音 ----------
@@ -281,7 +296,7 @@ const PRAISES = ['好極了！', '做得好！', '你好棒！', '做對了！']
 // ---------- 畫面切換 ----------
 let session = 0;   // 切換畫面時 +1，取消還在進行的動畫／語音流程
 function go(id) {
-  session++;
+  session++; bind3(id);
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
   $('result').style.display = 'none';
@@ -303,7 +318,7 @@ function renderSteps() {
   $('steps').innerHTML = RULES.map((_, i) => `<span class="step${i < ruleIdx ? ' done' : i === ruleIdx ? ' on' : ''}"></span>`).join('');
 }
 function setHands(left, right) {
-  [['lhA', left], ['lhB', right]].forEach(([id, k]) => { const el = $(id); el.dataset.h = k; el.innerHTML = `${H[k].emoji}<span>${H[k].name}</span>`; el.className = 'lhand'; });
+  [['lhA', left], ['lhB', right]].forEach(([id, k]) => { const el = $(id); el.dataset.h = k; el.innerHTML = `<i class="em">${H[k].emoji}</i><span>${H[k].name}</span>`; el.className = 'lhand'; });
 }
 function showLearn(on) {
   $('duel').style.display = on ? 'flex' : 'none';
@@ -322,9 +337,9 @@ async function watchRule() {            // 先看一次：贏的在左邊，撞�
   $('bigWord').innerHTML = ''; $('lNext').style.visibility = 'hidden';
   await wait(600); if (s !== session) return;
   soundPop(); $('lhA').classList.add('bump');
-  await wait(550); if (s !== session) return;
+  await (S3 ? S3.clash(0) : wait(550)); if (s !== session) return;
   beep([[330, 0, .12]]); $('lhB').classList.add('lose');
-  await wait(500); if (s !== session) return;
+  await wait(S3 ? 900 : 500); if (s !== session) return;
   $('lhA').classList.remove('bump'); $('lhA').classList.add('win');
   $('bigWord').innerHTML = wordHTML(w, l);
   await say(`${H[w].name}，贏，${H[l].name}。`, 0.8);
@@ -369,11 +384,12 @@ $('duel').addEventListener('click', async e => {
   if (b.dataset.h === w) {
     lLocked = true;
     document.querySelectorAll('#duel .lhand').forEach(x => x.classList.remove('hint'));
+    if (S3) S3.clash(b.id === 'lhA' ? 0 : 1);
     b.classList.add('win');
     document.querySelector(`#duel .lhand[data-h="${l}"]`).classList.add('lose');
     soundOk();
     $('bigWord').innerHTML = wordHTML(w, l);
-    await say(`${H[w].name}，贏，${H[l].name}。`, 0.8);
+    await Promise.all([say(`${H[w].name}，贏，${H[l].name}。`, 0.8), wait(S3 ? 1700 : 0)]);
     await wait(500); if (s !== session) return;
     trial++;
     if (trial < 3) nextTrial(); else ruleDone();
@@ -392,7 +408,7 @@ let pWin = 0, cWin = 0, ties = 0, playing = false;
 function resetPlay() {
   pWin = cWin = ties = 0; playing = false;
   updatePlayScore();
-  $('pShow').textContent = '❔'; $('cShow').textContent = '❔';
+  face($('pShow'), null); face($('cShow'), null);
   $('pShow').className = 'show'; $('cShow').className = 'show';
   $('playText').textContent = '選一個手勢出拳！';
   say('選一個手勢出拳');
@@ -407,7 +423,8 @@ document.querySelectorAll('#playHands .hand').forEach(b => b.addEventListener('c
   const s = session, p = b.dataset.h, c = rand(KEYS);
   const pS = $('pShow'), cS = $('cShow');
   pS.className = 'show shaking'; cS.className = 'show shaking';
-  pS.textContent = '✊'; cS.textContent = '✊';
+  face(pS, 'rock'); face(cS, 'rock');
+  if (S3) S3.cancel();
 
   // 喊口令：剪刀、石頭、布！
   for (const w of ['剪刀', '石頭', '布']) {
@@ -419,8 +436,9 @@ document.querySelectorAll('#playHands .hand').forEach(b => b.addEventListener('c
   }
 
   pS.className = 'show'; cS.className = 'show';
-  pS.textContent = H[p].emoji; cS.textContent = H[c].emoji;
+  face(pS, p); face(cS, c);
   const r = judge(p, c);
+  if (S3) { await wait(420); if (s !== session) return; S3.clash(r === 0 ? -1 : r > 0 ? 0 : 1); }   // 先看清楚兩邊出什麼，再演誰贏誰
   let text, speech;
   if (r === 0) {
     ties++; soundTie();
@@ -436,7 +454,7 @@ document.querySelectorAll('#playHands .hand').forEach(b => b.addEventListener('c
   }
   updatePlayScore();
   $('playText').innerHTML = text;
-  await say(speech);
+  await Promise.all([say(speech), wait(S3 ? 1900 : 0)]);
   if (s === session) playing = false;
 }));
 
@@ -454,8 +472,8 @@ function nextQuestion() {
   // 大約 1/5 的題目是平手，其餘有輸贏
   qL = rand(KEYS);
   qR = Math.random() < 0.2 ? qL : rand(KEYS.filter(k => k !== qL));
-  $('qLeft').textContent = H[qL].emoji;
-  $('qRight').textContent = H[qR].emoji;
+  if (S3) S3.cancel();
+  face($('qLeft'), qL); face($('qRight'), qR);
   $('qLeft').className = 'show'; $('qRight').className = 'show';
   $('quizText').textContent = `左邊出${H[qL].name}，右邊出${H[qR].name}`;
   $('qProgress').textContent = `第 ${qIndex + 1} / ${QUESTIONS} 題`;
@@ -469,6 +487,7 @@ async function answer(choice) {   // choice: 1 左、-1 右、0 平手
   const s = session, correct = judge(qL, qR);
   if (choice === correct) {
     qLocked = true; qOk++; soundOk(); toast('🎉');
+    if (S3) S3.clash(correct === 0 ? -1 : correct > 0 ? 0 : 1);
     if (correct !== 0) {
       $(correct > 0 ? 'qLeft' : 'qRight').classList.add('win');
       $(correct > 0 ? 'qRight' : 'qLeft').classList.add('lose');
@@ -476,7 +495,7 @@ async function answer(choice) {   // choice: 1 左、-1 右、0 平手
     const w = correct > 0 ? qL : qR;
     $('quizText').innerHTML = correct === 0 ? '兩邊一樣，<b>平手！</b>' : `${REASON[w]}，<b>${correct > 0 ? '左邊' : '右邊'}贏！</b>`;
     await wait(400);
-    await say(rand(PRAISES) + (correct === 0 ? '兩邊一樣，是平手' : REASON[w]));
+    await Promise.all([say(rand(PRAISES) + (correct === 0 ? '兩邊一樣，是平手' : REASON[w])), wait(S3 ? 1700 : 0)]);
     await wait(300);
     if (s !== session) return;
     qIndex++;
@@ -498,6 +517,28 @@ function showResult() {
   say(`完成了！你得到${starCount()}顆星星`);
 }
 $('again').addEventListener('click', () => go('quiz'));
+
+// ============ 3D 手（rps3d.js）============
+// 先用表情符號，3D 載好了再換上去；不能用 3D 時，遊戲照樣可以玩
+var S3 = null, cur3 = 'menu';
+const PAGE3 = { learn: ['duel', 'lhA', 'lhB'], play: ['#play .arena', 'pShow', 'cShow'], quiz: ['#quiz .quiz-row', 'qLeft', 'qRight'] };
+function bind3(id) {
+  cur3 = id; if (!S3) return;
+  const p = PAGE3[id]; if (!p) { S3.stop(); return; }
+  S3.bind($(p[0]) || document.querySelector(p[0]), $(p[1]), $(p[2]));
+}
+function load3D(n = 0) {
+  import('./rps3d.js?v=1' + (n ? '&r=' + n : '')).then(m => {
+    const cv = document.createElement('canvas'); cv.id = 'hand3';
+    const k = m.create(cv), pic = {}; KEYS.forEach(h => { pic[h] = k.snap(h); });
+    const img = h => `<img class="hi" src="${pic[h]}" alt="${H[h].name}">`;
+    $('mHands').innerHTML = img('scissors') + img('rock') + img('paper');
+    document.querySelectorAll('#playHands .hand').forEach(b => { b.querySelector('.em').innerHTML = img(b.dataset.h); });
+    cv.addEventListener('webglcontextlost', () => { k.stop(); S3 = null; document.body.classList.remove('r3'); cv.remove(); });
+    S3 = k; document.body.classList.add('r3'); bind3(cur3);
+  }).catch(e => { console.warn('3D', e); if (n < 2) setTimeout(() => load3D(n + 1), 1500 * (n + 1)); });
+}
+load3D();
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('sw.js');
